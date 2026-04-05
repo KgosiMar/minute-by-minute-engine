@@ -1,0 +1,16 @@
+#!/bin/bash
+
+PROJECT=~/Desktop/minute-by-minute-engine
+
+osascript -e 'tell application "Terminal"
+do script "echo API SERVER; cd '$PROJECT'; node server.js"
+end tell'
+
+osascript -e 'tell application "Terminal"
+do script "echo HTTP SERVER; cd '$PROJECT'; npx http-server"
+end tell'
+
+osascript -e 'tell application "Terminal"
+do script "echo SIMULATION; cd '$PROJECT'; node simulate_match.js"
+end tell'
+

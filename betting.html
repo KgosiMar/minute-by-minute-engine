@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Minute-by-Minute Betting</title>
+<style>
+body{
+    font-family: Arial, sans-serif;
+    background: #f4f6f8;
+    padding: 40px;
+    margin: 0;
+}
+.container{
+    max-width: 900px;
+    margin: auto;
+    background: #ffffff;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.1);
+}
+h1{margin-bottom:20px;text-align:center;color:#2c3e50;}
+.match{font-size:16px;margin-bottom:30px;padding:20px;border:1px solid #ddd;border-radius:10px;background:#fafafa;box-shadow:0 2px 6px rgba(0,0,0,0.05);}
+.match h2{margin-top:0;color:#34495e;}
+.match h3{margin:8px 0;}
+label{display:block;margin-top:10px;font-weight:bold;color:#555;}
+input{padding:10px;margin:5px 0 15px 0;width:100%;font-size:16px;border:1px solid #ccc;border-radius:6px;}
+button{padding:12px;margin-top:10px;width:100%;font-size:16px;background:#27ae60;color:white;border:none;border-radius:6px;cursor:pointer;transition:background 0.3s ease;}
+button:hover{background:#219150;}
+#feed{margin-top:30px;border:1px solid #ddd;padding:20px;height:300px;overflow-y:auto;background:#fefefe;border-radius:8px;}
+.goal{padding:10px;border-bottom:1px solid #eee;font-weight:bold;transition:transform 0.3s, background-color 0.5s;}
+.goal.new-goal{transform:scale(1.05);}
+.goal.home-goal{background-color:#d4f7d4;}
+.goal.away-goal{background-color:#f7d4d4;}
+h3 span{font-weight:bold;color:#e67e22;}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>⚽ Minute-by-Minute Betting</h1>
+<div id="matchesContainer"></div>
+<h2>Live Commentary</h2>
+<div id="feed"></div>
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+// ======================
+// Load Wallet
+// ======================
+function loadWallet(matchId){
+  const playerEl = document.getElementById(`playerId-${matchId}`);
+  if(!playerEl || !playerEl.value) return;
+  fetch(API + "/api/player/" + playerEl.value)
+    .then(res => res.json())
+    .then(data => {
+      const balEl = document.getElementById(`balance-${matchId}`);
+      if(balEl) balEl.innerText = data.balance;
+    });
+}
+
+// ======================
+// Load Pool
+// ======================
+function loadPool(matchId){
+  fetch(API + `/api/pool/${matchId}/1`)
+    .then(res => res.json())
+    .then(data => {
+      const poolEl = document.getElementById(`pool-${matchId}`);
+      if(poolEl) poolEl.innerText = data.pool;
+    });
+}
+
+// ======================
+// Refresh pools & wallets
+// ======================
+setInterval(() => {
+  document.querySelectorAll(".match").forEach(div => {
+    const matchId = div.querySelector("button").getAttribute("onclick").match(/\d+/)[0];
+    loadPool(matchId);
+    const playerEl = document.getElementById(`playerId-${matchId}`);
+    if(playerEl && playerEl.value) loadWallet(matchId);
+  });
+}, 3000);
+
+// ======================
+// Calculate Payout
+// ======================
+function calculatePayout(matchId){
+  const stakeEl = document.getElementById(`stake-${matchId}`);
+  const poolEl = document.getElementById(`pool-${matchId}`);
+  const payoutEl = document.getElementById(`payout-${matchId}`);
+  if(!stakeEl || !poolEl || !payoutEl) return;
+  const stake = parseFloat(stakeEl.value);
+  const pool = parseFloat(poolEl.innerText);
+  if(!stake || !pool){ payoutEl.value=""; return; }
+  const payout = (stake / pool) * pool * 2;
+  payoutEl.value = "R" + payout.toFixed(2);
+}
+
+// ======================
+// Load Matches ONCE
+// ======================
+function loadMatches(){
+  fetch(API + "/api/matches")
+    .then(res => res.json())
+    .then(matches => {
+      const container = document.getElementById("matchesContainer");
+      container.innerHTML = "";
+      matches.forEach(match => {
+        const div = document.createElement("div");
+        div.className = "match";
+        div.innerHTML = `
+          <h2>${match.home_team} vs ${match.away_team}</h2>
+          <h3 id="score-${match.id}">Score: ${match.home_score} - ${match.away_score}</h3>
+          <h3>Goal ${match.current_goal + 1} Pool: R<span id="pool-${match.id}">0</span></h3>
+          <h3>Wallet: R<span id="balance-${match.id}">0</span></h3>
+          <label>Player ID</label> <input id="playerId-${match.id}" placeholder="Example: 1" onchange="loadWallet(${match.id})">
+          <label>Predict Goal Minute</label> <input id="minute-${match.id}" type="number" min="1" max="90">
+          <label>Stake (ZAR)</label> <input id="stake-${match.id}" type="number" oninput="calculatePayout(${match.id})">
+          <label>Potential Payout (ZAR)</label> <input id="payout-${match.id}" type="text" readonly>
+          <button onclick="placeBet(${match.id})">Place Bet</button>
+          <div id="result-${match.id}"></div>
+        `;
+        container.appendChild(div);
+      });
+      startAutoGoals(matches);
+    });
+}
+
+// Load matches once
+loadMatches();
+
+// ======================
+// Place Bet
+// ======================
+function placeBet(matchId){
+  const player_id = parseInt(document.getElementById(`playerId-${matchId}`).value);
+  const predicted_minute = parseInt(document.getElementById(`minute-${matchId}`).value);
+  const stake = parseFloat(document.getElementById(`stake-${matchId}`).value);
+
+  fetch(API + "/api/place-bet", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ player_id, match_id: matchId, goal_number: 1, predicted_minute, stake })
+  })
+  .then(res => res.json())
+  .then(data => {
+    const resultEl = document.getElementById(`result-${matchId}`);
+    if(resultEl) resultEl.innerText = "Bet placed! ID: " + data.bet_id;
+    loadWallet(matchId);
+    loadPool(matchId);
+  });
+}
+
+// ======================
+// Live Feed
+// ======================
+const feed = document.getElementById("feed");
+const events = new EventSource(API + "/api/live");
+events.onmessage = function(event){
+  const data = JSON.parse(event.data);
+  const matchId = data.match_id;
+
+  // Update cumulative score
+  const scoreEl = document.getElementById(`score-${matchId}`);
+  if(scoreEl){
+    scoreEl.innerText = `Score: ${data.home_score} - ${data.away_score}`;
+  }
+
+  // Add goal commentary
+  const div = document.createElement("div");
+  div.className = "goal new-goal " + (data.home_goal ? "home-goal" : "away-goal");
+  div.innerText = `⚽ ${data.commentary} (${data.minute}')`;
+  feed.prepend(div);
+  setTimeout(()=> div.classList.remove("new-goal"), 1000);
+};
+
+// ======================
+// Auto Goal Simulation
+// ======================
+function startAutoGoals(matches){
+  matches.forEach(match => {
+    setInterval(() => {
+      fetch(API + "/api/simulate-goal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ match_id: match.id })
+      });
+    }, 5000 + Math.random()*5000);
+  });
+}
+</script>
+</body>
+</html>

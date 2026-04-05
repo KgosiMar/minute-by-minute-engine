@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+<title>Minute-by-Minute Live Match</title>
+
+<style>
+
+body{
+font-family: Arial;
+background:#0f172a;
+color:white;
+text-align:center;
+}
+
+.container{
+max-width:900px;
+margin:auto;
+}
+
+.box{
+background:#1e293b;
+padding:20px;
+margin:15px;
+border-radius:10px;
+}
+
+.goal{
+font-size:22px;
+margin:10px;
+color:#22c55e;
+}
+
+.wallet{
+font-size:18px;
+color:#38bdf8;
+}
+
+.pool{
+font-size:20px;
+color:#facc15;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>⚽ Minute-by-Minute Live Match</h1>
+
+<div class="box">
+<h2>Score</h2>
+<div id="score">Arsenal 0 - 0 Liverpool</div>
+</div>
+
+<div class="box">
+<h2>Live Commentary</h2>
+<div id="commentary"></div>
+</div>
+
+<div class="box">
+<h2>Goal Betting Pool</h2>
+<div class="pool" id="pool">Loading...</div>
+</div>
+
+<div class="box">
+<h2>Player Wallet</h2>
+<div class="wallet" id="wallet">Loading...</div>
+</div>
+
+</div>
+
+<script>
+
+const matchId = 1
+const playerId = 1
+
+let homeScore = 0
+let awayScore = 0
+
+// ===========================
+// SSE LIVE STREAM
+// ===========================
+
+const eventSource = new EventSource("http://localhost:3000/api/live")
+
+eventSource.onmessage = function(event){
+
+const data = JSON.parse(event.data)
+
+const commentaryDiv = document.getElementById("commentary")
+
+const p = document.createElement("div")
+p.className="goal"
+p.innerText = data.commentary
+
+commentaryDiv.prepend(p)
+
+if(data.home_goal){
+homeScore++
+}else{
+awayScore++
+}
+
+document.getElementById("score").innerText =
+`Arsenal ${homeScore} - ${awayScore} Liverpool`
+
+updatePool()
+updateWallet()
+
+}
+
+// ===========================
+// POOL
+// ===========================
+
+async function updatePool(){
+
+const res = await fetch(`http://localhost:3000/api/pool/${matchId}/1`)
+const data = await res.json()
+
+document.getElementById("pool").innerText =
+`R ${data.pool}`
+
+}
+
+// ===========================
+// WALLET
+// ===========================
+
+async function updateWallet(){
+
+const res = await fetch(`http://localhost:3000/api/player/${playerId}`)
+const data = await res.json()
+
+document.getElementById("wallet").innerText =
+`Balance: R ${data.balance}`
+
+}
+
+// Initial load
+updatePool()
+updateWallet()
+
+</script>
+<div id="matches"></div>
+<div id="wallets"></div>
+<div id="pools"></div>
+
+<script>
+const eventSource = new EventSource("/api/live");
+
+eventSource.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+
+    // Matches
+    const matchesDiv = document.getElementById("matches");
+    matchesDiv.innerHTML = "";
+    data.matches?.forEach(match => {
+        matchesDiv.innerHTML += `<div>${match.home} vs ${match.away} - Minute: ${match.minute}</div>`;
+    });
+
+    // Wallets
+    const walletsDiv = document.getElementById("wallets");
+    walletsDiv.innerHTML = "";
+    data.players?.forEach(p => {
+        walletsDiv.innerHTML += `<div>${p.name}: $${p.balance.toFixed(2)}</div>`;
+    });
+
+    // Pools
+    const poolsDiv = document.getElementById("pools");
+    poolsDiv.innerHTML = "";
+    data.pools?.forEach(p => {
+        poolsDiv.innerHTML += `<div>Match ${p.match_id} - Minute ${p.predicted_minute}: Pool $${p.pool_total}</div>`;
+    });
+};
+
+async function fetchMatchStatus() {
+    const res = await fetch("/api/match-status");
+    const data = await res.json();
+
+    // Show live commentary
+    const commentaryEl = document.getElementById("live-commentary");
+    commentaryEl.innerHTML = "";
+    data.events.forEach(ev => {
+        const li = document.createElement("li");
+        li.innerText = ev.text;
+        commentaryEl.appendChild(li);
+    });
+
+    // Show goal pool (sum of all stakes for demo)
+    let totalPool = data.events.reduce((sum, ev) => sum + (ev.stake || 0), 0);
+    document.getElementById("goal-pool").innerText = `Goal Betting Pool: R ${totalPool}`;
+
+    // Show player wallet (demo player ID=1)
+    const walletRes = await fetch("/api/player/1");
+    const playerData = await walletRes.json();
+    document.getElementById("player-wallet").innerText = `Balance: R ${playerData.balance}`;
+
+    // Show betting windows
+    const windows = data.bettingWindows;
+    let windowText = "Betting Windows:\n";
+    for (const [key, open] of Object.entries(windows)) {
+        windowText += `${key}: ${open ? "OPEN" : "CLOSED"}\n`;
+    }
+    document.getElementById("betting-window").innerText = windowText;
+}
+
+// Refresh every second
+setInterval(fetchMatchStatus, 1000);
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Minute-by-Minute Admin Dashboard</title>
+</head>
+<body>
+<h1>Admin Dashboard</h1>
+<ul id="events"></ul>
+
+<script>
+const evtSource = new EventSource("/api/live");
+evtSource.onmessage = function(event) {
+    const data = JSON.parse(event.data);
+    const li = document.createElement("li");
+    li.textContent = `Match ${data.matchId}: ${data.type} at minute ${data.minute}`;
+    document.getElementById("events").appendChild(li);
+};
+</script>
+</body>
+</html>
