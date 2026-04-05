@@ -1,8 +1,8 @@
 #!/bin/bash
 
-# ================================
+
 # Start-All Script for Betting Engine
-# ================================
+
 
 # 1️⃣ Start API Server
 echo "Starting API server..."
